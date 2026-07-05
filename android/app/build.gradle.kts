@@ -9,7 +9,7 @@ plugins {
 
 android {
     namespace = "com.vardhan.hv_sm"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 35
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
