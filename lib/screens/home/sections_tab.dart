@@ -37,14 +37,14 @@ class _SectionsTabState extends State<SectionsTab> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Create New Section',
+                  'Create New Class',
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 16),
                 TextFormField(
                   controller: nameController,
                   decoration: const InputDecoration(
-                    labelText: 'Section Name',
+                    labelText: 'Class Name',
                     hintText: 'e.g. CSE-3A',
                   ),
                   validator: (value) {
@@ -96,14 +96,14 @@ class _SectionsTabState extends State<SectionsTab> {
                   const Icon(Icons.folder_open, size: 80, color: Color(0xFFE0E0E0)),
                   const SizedBox(height: 16),
                   const Text(
-                    'No sections yet',
+                    'No classes yet',
                     style: TextStyle(color: Color(0xFF5E6C84), fontSize: 18),
                   ),
                   const SizedBox(height: 24),
                   ElevatedButton.icon(
                     onPressed: _showCreateSectionSheet,
                     icon: const Icon(Icons.add),
-                    label: const Text('Create Section'),
+                    label: const Text('Create Class'),
                   )
                 ],
               ),
@@ -168,7 +168,7 @@ class _SectionsTabState extends State<SectionsTab> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _showCreateSectionSheet,
         icon: const Icon(Icons.add),
-        label: const Text('New Section'),
+        label: const Text('New Class'),
       ),
     );
   }

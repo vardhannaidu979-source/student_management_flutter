@@ -1,1 +1,25 @@
-{"flutter":{"platforms":{"android":{"default":{"projectId":"student-management-3caa4","appId":"1:816314785109:android:129cda5a3df2291c71e3dc","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"student-management-3caa4","configurations":{"android":"1:816314785109:android:129cda5a3df2291c71e3dc","web":"1:816314785109:web:0c482cc36c02b85771e3dc"}}}}}}
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "student-management-3caa4",
+          "appId": "1:816314785109:android:129cda5a3df2291c71e3dc",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "student-management-3caa4",
+          "configurations": {
+            "android": "1:816314785109:android:129cda5a3df2291c71e3dc",
+            "web": "1:816314785109:web:0c482cc36c02b85771e3dc"
+          }
+        }
+      }
+    }
+  },
+  "firestore": {
+    "indexes": "firestore.indexes.json"
+  }
+}

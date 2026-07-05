@@ -85,7 +85,7 @@ class _MarksEntryScreenState extends State<MarksEntryScreen> {
   }
 
   Future<void> _selectTestSheet() async {
-    final tests = await _firestoreService.getTests().first;
+    final tests = await _firestoreService.getTestsForSection(widget.section.id).first;
     
     if (!mounted) return;
     

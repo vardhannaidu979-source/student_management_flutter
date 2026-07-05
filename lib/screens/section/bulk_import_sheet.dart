@@ -1,6 +1,5 @@
 // lib/screens/section/bulk_import_sheet.dart
 
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:excel/excel.dart' hide Border;
@@ -248,10 +247,8 @@ class _BulkImportSheetState extends State<BulkImportSheet> {
       _isLoading = true;
     });
 
-    int added = 0;
     for (var student in _validStudents) {
       await _firestoreService.addStudent(student);
-      added++;
     }
 
     if (mounted) {

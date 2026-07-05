@@ -27,6 +27,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   
   List<AttendanceRecord> _existingRecords = [];
 
+  String _filter = 'All'; // 'All', 'Present', 'Absent'
+
   @override
   void initState() {
     super.initState();
@@ -170,6 +172,14 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final dateFormat = DateFormat('EEE, MMM d, yyyy');
     
     final allMarked = widget.students.isNotEmpty && widget.students.every((s) => _isAlreadyMarked(s.id));
+    
+    final filteredStudents = widget.students.where((student) {
+      if (_filter == 'All') return true;
+      final status = _attendanceState[student.id] ?? AttendanceStatus.present;
+      if (_filter == 'Present') return status == AttendanceStatus.present;
+      if (_filter == 'Absent') return status == AttendanceStatus.absent;
+      return true;
+    }).toList();
 
     return Scaffold(
       appBar: AppBar(
@@ -212,7 +222,53 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
               ? const Center(child: Text('No students to mark.'))
               : Column(
                   children: [
-                    if (!allMarked)
+                    Container(
+                      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+                      color: Colors.white,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceAround,
+                        children: [
+                          Expanded(
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => setState(() => _filter = 'All'),
+                              child: Column(
+                                children: [
+                                  Text('${widget.students.length}', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFF1976D2))),
+                                  Text('All', style: TextStyle(color: const Color(0xFF1976D2), fontWeight: _filter == 'All' ? FontWeight.bold : FontWeight.normal)),
+                                ],
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => setState(() => _filter = 'Present'),
+                              child: Column(
+                                children: [
+                                  Text('$_presentCount', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFF388E3C))),
+                                  Text('Present', style: TextStyle(color: const Color(0xFF388E3C), fontWeight: _filter == 'Present' ? FontWeight.bold : FontWeight.normal)),
+                                ],
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => setState(() => _filter = 'Absent'),
+                              child: Column(
+                                children: [
+                                  Text('$_absentCount', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFFD32F2F))),
+                                  Text('Absent', style: TextStyle(color: const Color(0xFFD32F2F), fontWeight: _filter == 'Absent' ? FontWeight.bold : FontWeight.normal)),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Divider(height: 1),
+                    if (!allMarked && _filter == 'All')
                       Padding(
                         padding: const EdgeInsets.all(16.0),
                         child: Row(
@@ -231,48 +287,50 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                         ),
                       ),
                     Expanded(
-                      child: ListView.builder(
-                        itemCount: widget.students.length,
-                        itemBuilder: (context, index) {
-                          final student = widget.students[index];
-                          final status = _attendanceState[student.id] ?? AttendanceStatus.present;
-                          final isPresent = status == AttendanceStatus.present;
-                          final isMarked = _isAlreadyMarked(student.id);
+                      child: filteredStudents.isEmpty
+                          ? Center(child: Text('No students found for $_filter filter.'))
+                          : ListView.builder(
+                              itemCount: filteredStudents.length,
+                              itemBuilder: (context, index) {
+                                final student = filteredStudents[index];
+                                final status = _attendanceState[student.id] ?? AttendanceStatus.present;
+                                final isPresent = status == AttendanceStatus.present;
+                                final isMarked = _isAlreadyMarked(student.id);
 
-                          return Card(
-                            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                            color: isPresent ? Colors.white : const Color(0xFFFFEBEE),
-                            child: ListTile(
-                              leading: CircleAvatar(
-                                backgroundColor: isPresent ? const Color(0xFFE8F5E9) : const Color(0xFFFFCDD2),
-                                child: Text(
-                                  student.rollNo.isNotEmpty ? student.rollNo.substring(student.rollNo.length - 2) : '?',
-                                  style: TextStyle(
-                                    color: isPresent ? const Color(0xFF388E3C) : const Color(0xFFD32F2F),
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
+                                return Card(
+                                  margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                                  color: isPresent ? Colors.white : const Color(0xFFFFEBEE),
+                                  child: ListTile(
+                                    leading: CircleAvatar(
+                                      backgroundColor: isPresent ? const Color(0xFFE8F5E9) : const Color(0xFFFFCDD2),
+                                      child: Text(
+                                        student.rollNo.isNotEmpty ? student.rollNo.substring(student.rollNo.length - 2) : '?',
+                                        style: TextStyle(
+                                          color: isPresent ? const Color(0xFF388E3C) : const Color(0xFFD32F2F),
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                    title: Row(
+                                      children: [
+                                        Expanded(child: Text(student.name, style: const TextStyle(fontWeight: FontWeight.bold))),
+                                        if (isMarked)
+                                          const Icon(Icons.lock, size: 14, color: Colors.grey),
+                                      ],
+                                    ),
+                                    subtitle: Text(student.rollNo),
+                                    trailing: Switch(
+                                      value: isPresent,
+                                      onChanged: isMarked ? (val) => _handleAlreadyMarked() : (val) => _toggleAttendance(student.id),
+                                      activeColor: isMarked ? Colors.grey : const Color(0xFF388E3C),
+                                      inactiveThumbColor: isMarked ? Colors.grey : const Color(0xFFD32F2F),
+                                    ),
+                                    onTap: () => _toggleAttendance(student.id),
                                   ),
-                                ),
-                              ),
-                              title: Row(
-                                children: [
-                                  Expanded(child: Text(student.name, style: const TextStyle(fontWeight: FontWeight.bold))),
-                                  if (isMarked)
-                                    const Icon(Icons.lock, size: 14, color: Colors.grey),
-                                ],
-                              ),
-                              subtitle: Text(student.rollNo),
-                              trailing: Switch(
-                                value: isPresent,
-                                onChanged: isMarked ? (val) => _handleAlreadyMarked() : (val) => _toggleAttendance(student.id),
-                                activeColor: isMarked ? Colors.grey : const Color(0xFF388E3C),
-                                inactiveThumbColor: isMarked ? Colors.grey : const Color(0xFFD32F2F),
-                              ),
-                              onTap: () => _toggleAttendance(student.id),
+                                );
+                              },
                             ),
-                          );
-                        },
-                      ),
                     ),
                   ],
                 ),
@@ -287,28 +345,17 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                 ],
               ),
               child: SafeArea(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('$_presentCount Present', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF388E3C))),
-                          Text('$_absentCount Absent', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFD32F2F))),
-                        ],
-                      ),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: _isSaving ? null : _saveAttendance,
+                    style: ElevatedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
                     ),
-                    ElevatedButton(
-                      onPressed: _isSaving ? null : _saveAttendance,
-                      style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
-                      ),
-                      child: _isSaving
-                          ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                          : const Text('Save Unmarked'),
-                    ),
-                  ],
+                    child: _isSaving
+                        ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                        : const Text('Save Unmarked'),
+                  ),
                 ),
               ),
             ),

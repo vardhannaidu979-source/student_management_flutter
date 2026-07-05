@@ -1,20 +1,22 @@
-// lib/screens/home/tests_tab.dart
+// lib/screens/section/section_tests_tab.dart
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../services/firestore_service.dart';
 import '../../models/test_model.dart';
 import '../../models/section.dart';
-import '../section/marks_entry_screen.dart';
+import 'marks_entry_screen.dart';
 
-class TestsTab extends StatefulWidget {
-  const TestsTab({super.key});
+class SectionTestsTab extends StatefulWidget {
+  final Section section;
+
+  const SectionTestsTab({super.key, required this.section});
 
   @override
-  State<TestsTab> createState() => _TestsTabState();
+  State<SectionTestsTab> createState() => _SectionTestsTabState();
 }
 
-class _TestsTabState extends State<TestsTab> {
+class _SectionTestsTabState extends State<SectionTestsTab> {
   final FirestoreService _firestoreService = FirestoreService();
 
   void _showTestSheet([TestModel? existingTest]) {
@@ -77,6 +79,7 @@ class _TestsTabState extends State<TestsTab> {
                         await _firestoreService.addTest(
                           TestModel(
                             id: '',
+                            sectionId: widget.section.id,
                             label: labelController.text.trim(),
                             maxMarks: double.parse(maxMarksController.text.trim()),
                             createdAt: DateTime.now(),
@@ -86,6 +89,7 @@ class _TestsTabState extends State<TestsTab> {
                         await _firestoreService.updateTest(
                           TestModel(
                             id: existingTest.id,
+                            sectionId: widget.section.id,
                             label: labelController.text.trim(),
                             maxMarks: double.parse(maxMarksController.text.trim()),
                             createdAt: existingTest.createdAt,
@@ -107,65 +111,22 @@ class _TestsTabState extends State<TestsTab> {
   }
 
   void _openMarksEntry(TestModel test) async {
-    final sections = await _firestoreService.getSections().first;
+    showDialog(context: context, barrierDismissible: false, builder: (_) => const Center(child: CircularProgressIndicator()));
+    
+    final students = await _firestoreService.getStudentsOnceForSection(widget.section.id);
+    
     if (!mounted) return;
+    Navigator.pop(context); // pop loading
 
-    if (sections.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No sections available.')));
-      return;
-    }
-
-    final parentContext = context;
-
-    showModalBottomSheet(
-      context: parentContext,
-      builder: (sheetContext) {
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Text('Select Section for ${test.label}', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
-            ),
-            const Divider(height: 1),
-            Expanded(
-              child: ListView.builder(
-                shrinkWrap: true,
-                itemCount: sections.length,
-                itemBuilder: (context, index) {
-                  final section = sections[index];
-                  return ListTile(
-                    title: Text(section.name),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () async {
-                      Navigator.pop(sheetContext); // Pop the bottom sheet
-                      
-                      if (!parentContext.mounted) return;
-                      showDialog(context: parentContext, barrierDismissible: false, builder: (_) => const Center(child: CircularProgressIndicator()));
-                      
-                      final students = await _firestoreService.getStudentsOnceForSection(section.id);
-                      
-                      if (!parentContext.mounted) return;
-                      Navigator.pop(parentContext); // pop loading
-
-                      Navigator.push(
-                        parentContext,
-                        MaterialPageRoute(
-                          builder: (_) => MarksEntryScreen(
-                            section: section,
-                            students: students,
-                            initialTest: test,
-                          ),
-                        ),
-                      );
-                    },
-                  );
-                },
-              ),
-            ),
-          ],
-        );
-      },
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MarksEntryScreen(
+          section: widget.section,
+          students: students,
+          initialTest: test,
+        ),
+      ),
     );
   }
 
@@ -173,7 +134,7 @@ class _TestsTabState extends State<TestsTab> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: StreamBuilder<List<TestModel>>(
-        stream: _firestoreService.getTests(),
+        stream: _firestoreService.getTestsForSection(widget.section.id),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
@@ -191,7 +152,7 @@ class _TestsTabState extends State<TestsTab> {
                 children: [
                   const Icon(Icons.assignment, size: 80, color: Color(0xFFE0E0E0)),
                   const SizedBox(height: 16),
-                  const Text('No tests created yet', style: TextStyle(color: Color(0xFF5E6C84), fontSize: 18)),
+                  const Text('No tests created for this section yet', style: TextStyle(color: Color(0xFF5E6C84), fontSize: 18)),
                   const SizedBox(height: 24),
                   ElevatedButton.icon(
                     onPressed: () => _showTestSheet(),

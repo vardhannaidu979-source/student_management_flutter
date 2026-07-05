@@ -5,7 +5,8 @@ import 'package:provider/provider.dart';
 import '../services/auth_service.dart';
 import 'home/dashboard_tab.dart';
 import 'home/sections_tab.dart';
-import 'home/tests_tab.dart';
+import 'home/ranks_tab.dart';
+import 'home/student_search_delegate.dart';
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
@@ -20,7 +21,7 @@ class _MainScreenState extends State<MainScreen> {
   final List<Widget> _tabs = [
     const DashboardTab(),
     const SectionsTab(),
-    const TestsTab(),
+    const RanksTab(),
   ];
 
   @override
@@ -29,8 +30,24 @@ class _MainScreenState extends State<MainScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Student Management', style: TextStyle(fontWeight: FontWeight.bold)),
+        title: const Row(
+          children: [
+            Icon(Icons.school, size: 28),
+            SizedBox(width: 12),
+            Text('LMS', style: TextStyle(fontWeight: FontWeight.bold)),
+          ],
+        ),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.search),
+            tooltip: 'Search Students',
+            onPressed: () {
+              showSearch(
+                context: context,
+                delegate: StudentSearchDelegate(),
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.logout),
             tooltip: 'Logout',
@@ -57,12 +74,12 @@ class _MainScreenState extends State<MainScreen> {
           NavigationDestination(
             icon: Icon(Icons.folder_outlined),
             selectedIcon: Icon(Icons.folder),
-            label: 'Sections',
+            label: 'Classes',
           ),
           NavigationDestination(
-            icon: Icon(Icons.assignment_outlined),
-            selectedIcon: Icon(Icons.assignment),
-            label: 'Tests',
+            icon: Icon(Icons.emoji_events_outlined),
+            selectedIcon: Icon(Icons.emoji_events),
+            label: 'RANKS',
           ),
         ],
       ),

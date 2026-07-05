@@ -1,9 +1,8 @@
-// lib/screens/student/student_profile_screen.dart
-
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:fl_chart/fl_chart.dart';
 import '../../models/student.dart';
+import '../../models/section.dart';
 import '../../models/attendance_record.dart';
 import '../../models/marks_record.dart';
 import '../../services/firestore_service.dart';
@@ -93,7 +92,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
     }
 
     List<FlSpot> spots = [];
-    double maxMarkSeen = 100;
+
     
     for (int i = 0; i < records.length; i++) {
       final record = records[i];
@@ -214,6 +213,24 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                       style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 8),
+                    FutureBuilder<Section?>(
+                      future: _firestoreService.getSectionById(widget.student.sectionId),
+                      builder: (context, snapshot) {
+                        final className = snapshot.hasData ? snapshot.data!.name : 'Loading Class...';
+                        return Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF1976D2).withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Text(
+                            'Class: $className',
+                            style: const TextStyle(color: Color(0xFF1976D2), fontWeight: FontWeight.bold),
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 12),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
