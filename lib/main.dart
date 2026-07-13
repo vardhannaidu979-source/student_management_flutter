@@ -2,7 +2,9 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'firebase_options.dart';
-import 'services/auth_service.dart';
+import 'providers/auth_provider.dart';
+import 'providers/student_provider.dart';
+import 'providers/admin_provider.dart';
 import 'screens/auth_wrapper.dart';
 import 'utils/theme.dart';
 
@@ -13,7 +15,11 @@ void main() async {
 
   runApp(
     MultiProvider(
-      providers: [ChangeNotifierProvider(create: (_) => AuthService())],
+      providers: [
+        ChangeNotifierProvider(create: (_) => AuthProvider()),
+        ChangeNotifierProvider(create: (_) => StudentProvider()),
+        ChangeNotifierProvider(create: (_) => AdminProvider()),
+      ],
       child: const MyApp(),
     ),
   );

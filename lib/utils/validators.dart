@@ -10,42 +10,6 @@ class Validators {
     if (value == null || value.trim().isEmpty) {
       return 'Name cannot be empty';
     }
-    
-    final name = value.trim();
-    if (name.length < 3) {
-      return 'Name must be at least 3 characters long';
-    }
-
-    // Must contain only letters, spaces, and common name punctuation (., ', -)
-    final validChars = RegExp(r"^[a-zA-Z\s\.\'\-]+$");
-    if (!validChars.hasMatch(name)) {
-      return 'Name contains invalid characters';
-    }
-
-    // Must contain at least one vowel-containing alphabetic sequence
-    final hasVowel = RegExp(r'[aeiouAEIOU]');
-    if (!hasVowel.hasMatch(name)) {
-      return 'Name must contain at least one vowel';
-    }
-
-    // Reject purely numeric strings
-    final purelyNumeric = RegExp(r'^[0-9]+$');
-    if (purelyNumeric.hasMatch(name)) {
-      return 'Name cannot be purely numeric';
-    }
-
-    // Reject generic/placeholder names
-    final lowerName = name.toLowerCase();
-    if (_blockedNames.contains(lowerName)) {
-      return 'Please enter a valid, real name';
-    }
-
-    // Repeated characters string check (e.g. "aaaa")
-    final repeatedChars = RegExp(r'^(.)\1+$');
-    if (repeatedChars.hasMatch(name)) {
-      return 'Please enter a valid, real name';
-    }
-
     return null;
   }
 
@@ -53,22 +17,6 @@ class Validators {
     if (value == null || value.trim().isEmpty) {
       return 'Roll number cannot be empty';
     }
-
-    final rollNo = value.trim();
-    if (rollNo.length < 6 || rollNo.length > 15) {
-      return 'Roll number must be between 6 and 15 characters';
-    }
-
-    final alphanumeric = RegExp(r'^[a-zA-Z0-9]+$');
-    if (!alphanumeric.hasMatch(rollNo)) {
-      return 'Roll number must be alphanumeric';
-    }
-
-    final placeholders = ['000000000', '123456789', 'test123'];
-    if (placeholders.contains(rollNo.toLowerCase())) {
-      return 'Please enter a valid roll number';
-    }
-
     return null;
   }
 
@@ -78,33 +26,8 @@ class Validators {
 
   static String? validatePhone(String? value) {
     if (value == null || value.trim().isEmpty) {
-      return 'Phone number cannot be empty';
+      return null; // Phone is optional
     }
-
-    // Strip +91, 91, spaces, hyphens
-    String coreDigits = value.trim().replaceAll(RegExp(r'^\+?91'), '').replaceAll(RegExp(r'[\s\-]'), '');
-    
-    if (coreDigits.length != 10) {
-      return 'Enter a valid 10-digit Indian mobile number';
-    }
-
-    // Starts with 6-9
-    final validPrefix = RegExp(r'^[6-9]\d{9}$');
-    if (!validPrefix.hasMatch(coreDigits)) {
-      return 'Must start with 6, 7, 8, or 9';
-    }
-
-    // Identical digits check
-    final identical = RegExp(r'^(.)\1{9}$');
-    if (identical.hasMatch(coreDigits)) {
-      return 'Invalid number pattern';
-    }
-
-    // Sequential numbers
-    if (coreDigits == '1234567890' || coreDigits == '0123456789' || coreDigits == '9876543210') {
-      return 'Invalid number pattern';
-    }
-
     return null;
   }
 

@@ -52,7 +52,7 @@ class _StudentsTabState extends State<StudentsTab> {
                 margin: const EdgeInsets.only(bottom: 12),
                 child: ListTile(
                   leading: CircleAvatar(
-                    backgroundColor: const Color(0xFF1976D2).withOpacity(0.1),
+                    backgroundColor: const Color(0xFF1976D2).withValues(alpha: 0.1),
                     foregroundColor: const Color(0xFF1976D2),
                     child: Text(student.name.isNotEmpty ? student.name[0].toUpperCase() : '?'),
                   ),

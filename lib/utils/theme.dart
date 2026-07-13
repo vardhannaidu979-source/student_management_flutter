@@ -36,6 +36,8 @@ class AppTheme {
         foregroundColor: Colors.white,
         elevation: 0,
         centerTitle: false,
+        iconTheme: IconThemeData(color: Colors.white),
+        actionsIconTheme: IconThemeData(color: Colors.white),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: surfaceColor,
@@ -113,6 +115,22 @@ class AppTheme {
         ),
         labelStyle: const TextStyle(color: textSecondary),
       ),
+      tabBarTheme: TabBarThemeData(
+        labelColor: Colors.white,
+        unselectedLabelColor: Colors.white70,
+        indicatorColor: accentColor,
+        indicatorSize: TabBarIndicatorSize.tab,
+        labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+        unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.normal, fontSize: 16),
+        overlayColor: WidgetStateProperty.resolveWith<Color?>((Set<WidgetState> states) {
+          if (states.contains(WidgetState.hovered)) return Colors.white.withValues(alpha: 0.1);
+          if (states.contains(WidgetState.pressed)) return Colors.white.withValues(alpha: 0.2);
+          return null;
+        }),
+      ),
+      splashColor: primaryColor.withValues(alpha: 0.2),
+      highlightColor: primaryColor.withValues(alpha: 0.1),
+      splashFactory: InkSparkle.splashFactory,
       bottomSheetTheme: const BottomSheetThemeData(
         backgroundColor: surfaceColor,
         shape: RoundedRectangleBorder(

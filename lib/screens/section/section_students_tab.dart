@@ -3,6 +3,9 @@
 import 'package:flutter/material.dart';
 import '../../models/section.dart';
 import '../../models/student.dart';
+import 'package:provider/provider.dart';
+import '../../providers/admin_provider.dart';
+import '../../providers/auth_provider.dart';
 import '../../models/attendance_record.dart';
 import '../../services/firestore_service.dart';
 import '../../utils/validators.dart';
@@ -21,8 +24,11 @@ class SectionStudentsTab extends StatefulWidget {
 class _SectionStudentsTabState extends State<SectionStudentsTab> {
   final FirestoreService _firestoreService = FirestoreService();
   String _filter = 'All';
+  String _searchQuery = '';
   late Stream<List<Student>> _studentsStream;
   late Stream<List<AttendanceRecord>> _attendanceStream;
+  bool _isSelectionMode = false;
+  final Set<Student> _selectedStudents = {};
 
   @override
   void initState() {
@@ -36,6 +42,9 @@ class _SectionStudentsTabState extends State<SectionStudentsTab> {
     final nameController = TextEditingController();
     final rollNoController = TextEditingController();
     final phoneController = TextEditingController();
+    final passwordController = TextEditingController();
+    final yearController = TextEditingController();
+    final departmentController = TextEditingController();
     bool isLoading = false;
     String? errorMessage;
 
@@ -67,7 +76,7 @@ class _SectionStudentsTabState extends State<SectionStudentsTab> {
                       Container(
                         padding: const EdgeInsets.all(8),
                         margin: const EdgeInsets.only(bottom: 16),
-                        color: const Color(0xFFD32F2F).withOpacity(0.1),
+                        color: const Color(0xFFD32F2F).withValues(alpha: 0.1),
                         child: Text(
                           errorMessage!,
                           style: const TextStyle(color: Color(0xFFD32F2F)),
@@ -85,11 +94,38 @@ class _SectionStudentsTabState extends State<SectionStudentsTab> {
                       validator: Validators.validateRollNumber,
                     ),
                     const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextFormField(
+                            controller: yearController,
+                            decoration: const InputDecoration(labelText: 'Year', prefixIcon: Icon(Icons.school_outlined)),
+                            validator: (val) => val == null || val.isEmpty ? 'Required' : null,
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: TextFormField(
+                            controller: departmentController,
+                            decoration: const InputDecoration(labelText: 'Department', prefixIcon: Icon(Icons.business_outlined)),
+                            validator: (val) => val == null || val.isEmpty ? 'Required' : null,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
                     TextFormField(
                       controller: phoneController,
                       keyboardType: TextInputType.phone,
-                      decoration: const InputDecoration(labelText: 'Phone Number (10 digits)', prefixIcon: Icon(Icons.phone_outlined)),
+                      decoration: const InputDecoration(labelText: 'Phone Number (Optional)', prefixIcon: Icon(Icons.phone_outlined)),
                       validator: Validators.validatePhone,
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: passwordController,
+                      obscureText: true,
+                      decoration: const InputDecoration(labelText: 'Password', prefixIcon: Icon(Icons.lock_outline)),
+                      validator: (val) => val == null || val.length < 6 ? 'Password must be at least 6 characters' : null,
                     ),
                     const SizedBox(height: 24),
                     ElevatedButton(
@@ -109,22 +145,26 @@ class _SectionStudentsTabState extends State<SectionStudentsTab> {
                                   name: nameController.text.trim(),
                                   sectionId: widget.section.id,
                                   phoneNo: phoneController.text.trim().replaceAll(RegExp(r'^\+?91'), '').replaceAll(RegExp(r'[\s\-]'), ''),
+                                  year: yearController.text.trim(),
+                                  department: departmentController.text.trim(),
                                   createdAt: DateTime.now(),
                                   updatedAt: DateTime.now(),
                                 );
 
-                                final error = await _firestoreService.addStudent(student);
-
-                                if (mounted) {
-                                  if (error != null) {
-                                    setSheetState(() {
-                                      isLoading = false;
-                                      errorMessage = error;
-                                    });
-                                  } else {
-                                    Navigator.pop(context);
+                                  final adminProvider = Provider.of<AdminProvider>(context, listen: false);
+                                  try {
+                                    await adminProvider.addStudent(student, passwordController.text.trim());
+                                    if (context.mounted) {
+                                      Navigator.pop(context);
+                                    }
+                                  } catch (e) {
+                                    if (context.mounted) {
+                                      setSheetState(() {
+                                        isLoading = false;
+                                        errorMessage = e.toString();
+                                      });
+                                    }
                                   }
-                                }
                               }
                             },
                       child: isLoading
@@ -144,6 +184,8 @@ class _SectionStudentsTabState extends State<SectionStudentsTab> {
 
   @override
   Widget build(BuildContext context) {
+    final isAdmin = context.read<AuthProvider>().isAdmin;
+    
     return Scaffold(
       body: StreamBuilder<List<Student>>(
         stream: _studentsStream,
@@ -169,10 +211,15 @@ class _SectionStudentsTabState extends State<SectionStudentsTab> {
               int absentCount = records.where((r) => r.status == AttendanceStatus.absent).length;
 
               final filteredStudents = students.where((s) {
-                if (_filter == 'All') return true;
-                final status = attendanceMap[s.id] ?? AttendanceStatus.present;
-                if (_filter == 'Present') return status == AttendanceStatus.present;
-                if (_filter == 'Absent') return status == AttendanceStatus.absent;
+                if (_filter != 'All') {
+                  final status = attendanceMap[s.id] ?? AttendanceStatus.present;
+                  if (_filter == 'Present' && status != AttendanceStatus.present) return false;
+                  if (_filter == 'Absent' && status != AttendanceStatus.absent) return false;
+                }
+                if (_searchQuery.isNotEmpty) {
+                  final query = _searchQuery.toLowerCase();
+                  return s.name.toLowerCase().contains(query) || s.rollNo.toLowerCase().contains(query);
+                }
                 return true;
               }).toList();
 
@@ -209,33 +256,56 @@ class _SectionStudentsTabState extends State<SectionStudentsTab> {
                     ),
                   ),
                   const Divider(height: 1),
-                  Padding(
-                    padding: const EdgeInsets.all(16.0),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: ElevatedButton.icon(
-                            onPressed: students.isEmpty ? null : () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => AttendanceScreen(
-                                    section: widget.section,
-                                    students: students,
+                  if (isAdmin)
+                    Padding(
+                      padding: const EdgeInsets.all(16.0),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              onPressed: students.isEmpty ? null : () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => AttendanceScreen(
+                                      section: widget.section,
+                                      students: students,
+                                    ),
                                   ),
-                                ),
-                              );
-                            },
-                            icon: const Icon(Icons.fact_check_outlined),
-                            label: const Text('Mark Attendance'),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF388E3C),
+                                );
+                              },
+                              icon: const Icon(Icons.fact_check_outlined),
+                              label: const Text('Mark Attendance'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF388E3C),
+                              ),
                             ),
                           ),
+                        ],
+                      ),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                    child: TextField(
+                      decoration: InputDecoration(
+                        hintText: 'Search student by name or roll no...',
+                        prefixIcon: const Icon(Icons.search),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: BorderSide.none,
                         ),
-                      ],
+                        filled: true,
+                        fillColor: Colors.grey.shade200,
+                        contentPadding: const EdgeInsets.symmetric(vertical: 0),
+                      ),
+                      onChanged: (val) {
+                        setState(() {
+                          _searchQuery = val;
+                        });
+                      },
                     ),
                   ),
+                  const SizedBox(height: 8),
                   Expanded(
                     child: filteredStudents.isEmpty
                         ? Center(
@@ -250,21 +320,57 @@ class _SectionStudentsTabState extends State<SectionStudentsTab> {
                               final student = filteredStudents[index];
                               return Card(
                                 margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                                color: _selectedStudents.contains(student) ? const Color(0xFF1976D2).withValues(alpha: 0.1) : null,
                                 child: ListTile(
-                                  leading: CircleAvatar(
-                                    backgroundColor: const Color(0xFF1976D2).withOpacity(0.1),
-                                    foregroundColor: const Color(0xFF1976D2),
-                                    child: Text(student.name.isNotEmpty ? student.name[0].toUpperCase() : '?'),
-                                  ),
+                                  leading: _isSelectionMode
+                                      ? Checkbox(
+                                          value: _selectedStudents.contains(student),
+                                          onChanged: (val) {
+                                            setState(() {
+                                              if (val == true) {
+                                                _selectedStudents.add(student);
+                                              } else {
+                                                _selectedStudents.remove(student);
+                                                if (_selectedStudents.isEmpty) {
+                                                  _isSelectionMode = false;
+                                                }
+                                              }
+                                            });
+                                          },
+                                        )
+                                      : CircleAvatar(
+                                          backgroundColor: const Color(0xFF1976D2).withValues(alpha: 0.1),
+                                          foregroundColor: const Color(0xFF1976D2),
+                                          child: Text(student.name.isNotEmpty ? student.name[0].toUpperCase() : '?'),
+                                        ),
                                   title: Text(student.name, style: const TextStyle(fontWeight: FontWeight.bold)),
                                   subtitle: Text('${student.rollNo} • ${student.phoneNo}'),
+                                  onLongPress: isAdmin ? () {
+                                    setState(() {
+                                      _isSelectionMode = true;
+                                      _selectedStudents.add(student);
+                                    });
+                                  } : null,
                                   onTap: () {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => StudentProfileScreen(student: student),
-                                      ),
-                                    );
+                                    if (_isSelectionMode) {
+                                      setState(() {
+                                        if (_selectedStudents.contains(student)) {
+                                          _selectedStudents.remove(student);
+                                          if (_selectedStudents.isEmpty) {
+                                            _isSelectionMode = false;
+                                          }
+                                        } else {
+                                          _selectedStudents.add(student);
+                                        }
+                                      });
+                                    } else {
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => StudentProfileScreen(student: student),
+                                        ),
+                                      );
+                                    }
                                   },
                                 ),
                               );
@@ -277,11 +383,44 @@ class _SectionStudentsTabState extends State<SectionStudentsTab> {
           );
         },
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _showAddStudentSheet,
-        tooltip: 'Add Student',
-        child: const Icon(Icons.person_add),
-      ),
+      floatingActionButton: isAdmin ? (_isSelectionMode
+          ? FloatingActionButton.extended(
+              onPressed: () async {
+                final confirm = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('Delete Students'),
+                    content: Text('Are you sure you want to delete ${_selectedStudents.length} students?'),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                      ElevatedButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+                        child: const Text('Delete'),
+                      ),
+                    ],
+                  ),
+                );
+                if (confirm == true) {
+                  final adminProvider = Provider.of<AdminProvider>(context, listen: false);
+                  for (final s in _selectedStudents) {
+                    await adminProvider.deleteStudent(s);
+                  }
+                  setState(() {
+                    _isSelectionMode = false;
+                    _selectedStudents.clear();
+                  });
+                }
+              },
+              icon: const Icon(Icons.delete, color: Colors.white),
+              label: Text('Delete (${_selectedStudents.length})', style: const TextStyle(color: Colors.white)),
+              backgroundColor: Colors.red,
+            )
+          : FloatingActionButton(
+              onPressed: _showAddStudentSheet,
+              tooltip: 'Add Student',
+              child: const Icon(Icons.person_add),
+            )) : null,
     );
   }
 

@@ -2,10 +2,11 @@
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../services/auth_service.dart';
+import '../../providers/auth_provider.dart';
 import '../../services/firestore_service.dart';
 import '../../models/section.dart';
 import '../section/section_viewer_screen.dart';
+import '../staff_profile_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -60,7 +61,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ElevatedButton(
                   onPressed: () async {
                     if (formKey.currentState!.validate()) {
-                      await _firestoreService.addSection(nameController.text.trim());
+                      await _firestoreService.addSection('', nameController.text.trim());
                       if (context.mounted) Navigator.pop(context);
                     }
                   },
@@ -75,21 +76,107 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  void _showEditSectionSheet(Section section) {
+    final nameController = TextEditingController(text: section.name);
+    final formKey = GlobalKey<FormState>();
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) {
+        return Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(context).viewInsets.bottom,
+            left: 24,
+            right: 24,
+            top: 24,
+          ),
+          child: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Edit Section',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: nameController,
+                  decoration: const InputDecoration(
+                    labelText: 'Section Name',
+                    hintText: 'e.g. CSE-3A',
+                  ),
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return 'Section name cannot be empty';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 24),
+                ElevatedButton(
+                  onPressed: () async {
+                    if (formKey.currentState!.validate()) {
+                      await _firestoreService.updateSection(section.id, nameController.text.trim());
+                      if (context.mounted) Navigator.pop(context);
+                    }
+                  },
+                  child: const Text('Update'),
+                ),
+                const SizedBox(height: 24),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _confirmDeleteSection(Section section) async {
+    final bool? confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Delete Section'),
+          content: Text('Are you sure you want to delete "${section.name}"? This action cannot be undone.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(context, true),
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD32F2F), foregroundColor: Colors.white),
+              child: const Text('Delete'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirm == true) {
+      await _firestoreService.deleteSection(section.id);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final authService = Provider.of<AuthService>(context, listen: false);
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Sections', style: TextStyle(fontWeight: FontWeight.bold)),
         actions: [
           IconButton(
-            icon: const Icon(Icons.logout),
-            tooltip: 'Logout',
-            onPressed: () async {
-              await authService.signOut();
+            icon: const Icon(Icons.account_circle, size: 28),
+            tooltip: 'Profile',
+            onPressed: () {
+              Navigator.push(context, MaterialPageRoute(builder: (_) => const StaffProfileScreen()));
             },
           ),
+          const SizedBox(width: 8),
         ],
       ),
       body: StreamBuilder<List<Section>>(
@@ -158,7 +245,38 @@ class _HomeScreenState extends State<HomeScreen> {
                                 color: const Color(0xFF1976D2),
                               ),
                             ),
-                            const Icon(Icons.chevron_right, color: Color(0xFF9E9E9E)),
+                            PopupMenuButton<String>(
+                              icon: const Icon(Icons.more_vert, color: Color(0xFF9E9E9E)),
+                              onSelected: (value) {
+                                if (value == 'edit') {
+                                  _showEditSectionSheet(section);
+                                } else if (value == 'delete') {
+                                  _confirmDeleteSection(section);
+                                }
+                              },
+                              itemBuilder: (context) => [
+                                const PopupMenuItem(
+                                  value: 'edit',
+                                  child: Row(
+                                    children: [
+                                      Icon(Icons.edit, size: 20),
+                                      SizedBox(width: 8),
+                                      Text('Edit'),
+                                    ],
+                                  ),
+                                ),
+                                const PopupMenuItem(
+                                  value: 'delete',
+                                  child: Row(
+                                    children: [
+                                      Icon(Icons.delete, size: 20, color: Color(0xFFD32F2F)),
+                                      SizedBox(width: 8),
+                                      Text('Delete', style: TextStyle(color: Color(0xFFD32F2F))),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
                           ],
                         ),
                         const SizedBox(height: 16),

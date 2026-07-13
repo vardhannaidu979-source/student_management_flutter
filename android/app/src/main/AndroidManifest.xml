@@ -2,7 +2,7 @@
     <uses-permission android:name="android.permission.INTERNET"/>
 
     <application
-        android:label="hv_sm"
+        android:label="LMS"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

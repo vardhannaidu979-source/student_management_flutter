@@ -8,6 +8,8 @@ import '../../models/section.dart';
 import '../../models/student.dart';
 import '../../services/firestore_service.dart';
 import '../../utils/validators.dart';
+import 'package:provider/provider.dart';
+import '../../providers/admin_provider.dart';
 
 class BulkImportSheet extends StatefulWidget {
   final Section section;
@@ -30,13 +32,18 @@ class _BulkImportSheetState extends State<BulkImportSheet> {
 
   // File data
   String? _fileName;
+  List<List<dynamic>> _allRows = [];
   List<List<dynamic>> _excelRows = [];
   List<String> _headers = [];
+  bool _hasHeaders = true;
 
   // Mappings
   String? _nameColumn;
   String? _rollNoColumn;
   String? _phoneColumn;
+  String? _passwordColumn;
+  String? _yearColumn;
+  String? _departmentColumn;
 
   // Validation Results
   List<Student> _validStudents = [];
@@ -71,14 +78,16 @@ class _BulkImportSheetState extends State<BulkImportSheet> {
       } else {
         final excel = Excel.decodeBytes(bytes);
 
-        if (excel.tables.isEmpty)
+        if (excel.tables.isEmpty) {
           throw Exception("No sheets found in Excel file.");
+        }
 
         final sheetName = excel.tables.keys.first;
         final table = excel.tables[sheetName];
 
-        if (table == null || table.rows.isEmpty)
+        if (table == null || table.rows.isEmpty) {
           throw Exception("Sheet is empty.");
+        }
 
         for (var row in table.rows) {
           rows.add(
@@ -87,24 +96,11 @@ class _BulkImportSheetState extends State<BulkImportSheet> {
         }
       }
 
-      // Read headers (assuming first row is header)
-      final rawHeaders = rows.first.map((e) => e.toString()).toList();
-
       setState(() {
         _fileName = file.name;
-        _headers = rawHeaders;
-        _excelRows = rows.sublist(1); // skip header
+        _allRows = rows;
+        _updateHeadersAndRows();
         _currentStep = 1; // Move to mapping step
-
-        // Try auto-mapping based on common names
-        for (var h in _headers) {
-          final hLower = h.toLowerCase();
-          if (hLower.contains('name')) _nameColumn ??= h;
-          if (hLower.contains('roll') || hLower.contains('id'))
-            _rollNoColumn ??= h;
-          if (hLower.contains('phone') || hLower.contains('mobile'))
-            _phoneColumn ??= h;
-        }
       });
     } catch (e) {
       if (mounted) {
@@ -116,6 +112,46 @@ class _BulkImportSheetState extends State<BulkImportSheet> {
       setState(() {
         _isLoading = false;
       });
+    }
+  }
+
+  void _updateHeadersAndRows() {
+    if (_allRows.isEmpty) return;
+
+    if (_hasHeaders) {
+      _headers = _allRows.first.map((e) => e.toString()).toList();
+      _excelRows = _allRows.length > 1 ? _allRows.sublist(1) : [];
+    } else {
+      _headers = List.generate(_allRows.first.length, (i) => 'Column ${i + 1}');
+      _excelRows = _allRows;
+    }
+
+    _nameColumn = null;
+    _rollNoColumn = null;
+    _phoneColumn = null;
+
+    if (_hasHeaders) {
+      for (var h in _headers) {
+        final hLower = h.toLowerCase();
+        if (hLower.contains('name')) {
+          _nameColumn ??= h;
+        }
+        if (hLower.contains('roll') || hLower.contains('id')) {
+          _rollNoColumn ??= h;
+        }
+        if (hLower.contains('phone') || hLower.contains('mobile')) {
+          _phoneColumn ??= h;
+        }
+        if (hLower.contains('password') || hLower.contains('pass')) {
+          _passwordColumn ??= h;
+        }
+        if (hLower.contains('year')) {
+          _yearColumn ??= h;
+        }
+        if (hLower.contains('department') || hLower.contains('branch')) {
+          _departmentColumn ??= h;
+        }
+      }
     }
   }
 
@@ -138,6 +174,15 @@ class _BulkImportSheetState extends State<BulkImportSheet> {
     final phoneIndex = _phoneColumn != null
         ? _headers.indexOf(_phoneColumn!)
         : -1;
+    final passwordIndex = _passwordColumn != null
+        ? _headers.indexOf(_passwordColumn!)
+        : -1;
+    final yearIndex = _yearColumn != null
+        ? _headers.indexOf(_yearColumn!)
+        : -1;
+    final deptIndex = _departmentColumn != null
+        ? _headers.indexOf(_departmentColumn!)
+        : -1;
 
     List<Student> valid = [];
     List<Map<String, String>> skipped = [];
@@ -158,9 +203,19 @@ class _BulkImportSheetState extends State<BulkImportSheet> {
       final rawPhone = (phoneIndex >= 0 && row.length > phoneIndex)
           ? row[phoneIndex]
           : '';
+      final rawPassword = (passwordIndex >= 0 && row.length > passwordIndex)
+          ? row[passwordIndex]
+          : '';
+      final rawYear = (yearIndex >= 0 && row.length > yearIndex)
+          ? row[yearIndex]
+          : '';
+      final rawDept = (deptIndex >= 0 && row.length > deptIndex)
+          ? row[deptIndex]
+          : '';
 
-      if (rawName.isEmpty && rawRoll.isEmpty)
+      if (rawName.isEmpty && rawRoll.isEmpty) {
         continue; // skip entirely empty rows
+      }
 
       // 1. Format Validations
       final nameError = Validators.validateName(rawName);
@@ -218,6 +273,20 @@ class _BulkImportSheetState extends State<BulkImportSheet> {
         continue;
       }
 
+      // Password validation
+      String finalPassword = rawPassword.trim();
+      if (finalPassword.isEmpty) {
+        finalPassword = rawRoll.trim().toLowerCase(); // Default password
+      }
+      if (finalPassword.length < 6) {
+        skipped.add({
+          'row': (i + 2).toString(),
+          'name': rawName,
+          'reason': 'Invalid Password: Must be at least 6 characters',
+        });
+        continue;
+      }
+
       // All passed
       newNormRollsThisBatch.add(normRoll);
       valid.add(
@@ -228,6 +297,9 @@ class _BulkImportSheetState extends State<BulkImportSheet> {
           name: rawName.trim(),
           sectionId: widget.section.id,
           phoneNo: cleanedPhone,
+          department: rawDept.trim(),
+          year: rawYear.trim(),
+          plainPassword: finalPassword,
           createdAt: DateTime.now(),
           updatedAt: DateTime.now(),
         ),
@@ -247,15 +319,23 @@ class _BulkImportSheetState extends State<BulkImportSheet> {
       _isLoading = true;
     });
 
-    for (var student in _validStudents) {
-      await _firestoreService.addStudent(student);
-    }
-
-    if (mounted) {
-      setState(() {
-        _currentStep = 3; // Summary step
-        _isLoading = false;
-      });
+    try {
+      final adminProvider = Provider.of<AdminProvider>(context, listen: false);
+      await adminProvider.addStudentsBulk(_validStudents);
+      
+      if (mounted) {
+        setState(() {
+          _currentStep = 3; // Summary step
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error importing students: $e')));
+      }
     }
   }
 
@@ -307,7 +387,22 @@ class _BulkImportSheetState extends State<BulkImportSheet> {
           'File: $_fileName',
           style: const TextStyle(color: Color(0xFF5E6C84)),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 16),
+        CheckboxListTile(
+          title: const Text('First row contains column names (headers)'),
+          value: _hasHeaders,
+          onChanged: (val) {
+            if (val != null) {
+              setState(() {
+                _hasHeaders = val;
+                _updateHeadersAndRows();
+              });
+            }
+          },
+          controlAffinity: ListTileControlAffinity.leading,
+          contentPadding: EdgeInsets.zero,
+        ),
+        const SizedBox(height: 16),
 
         _buildDropdown(
           'Student Name (Required)',
@@ -325,6 +420,24 @@ class _BulkImportSheetState extends State<BulkImportSheet> {
           'Phone Number (Optional)',
           _phoneColumn,
           (val) => setState(() => _phoneColumn = val),
+        ),
+        const SizedBox(height: 16),
+        _buildDropdown(
+          'Year (Optional)',
+          _yearColumn,
+          (val) => setState(() => _yearColumn = val),
+        ),
+        const SizedBox(height: 16),
+        _buildDropdown(
+          'Department/Branch (Optional)',
+          _departmentColumn,
+          (val) => setState(() => _departmentColumn = val),
+        ),
+        const SizedBox(height: 16),
+        _buildDropdown(
+          'Password (Optional - Defaults to Roll No)',
+          _passwordColumn,
+          (val) => setState(() => _passwordColumn = val),
         ),
 
         const SizedBox(height: 32),
@@ -352,7 +465,7 @@ class _BulkImportSheetState extends State<BulkImportSheet> {
   ) {
     return DropdownButtonFormField<String>(
       decoration: InputDecoration(labelText: label),
-      value: currentValue,
+      initialValue: currentValue,
       items: [
         const DropdownMenuItem(
           value: null,
@@ -525,9 +638,9 @@ class _StatCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
+        color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withOpacity(0.3)),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
       ),
       child: Column(
         children: [

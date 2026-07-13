@@ -6,6 +6,8 @@ import '../../services/firestore_service.dart';
 import '../../models/test_model.dart';
 import '../../models/section.dart';
 import 'marks_entry_screen.dart';
+import 'package:provider/provider.dart';
+import '../../providers/auth_provider.dart';
 
 class SectionTestsTab extends StatefulWidget {
   final Section section;
@@ -132,6 +134,8 @@ class _SectionTestsTabState extends State<SectionTestsTab> {
 
   @override
   Widget build(BuildContext context) {
+    final isAdmin = context.read<AuthProvider>().isAdmin;
+    
     return Scaffold(
       body: StreamBuilder<List<TestModel>>(
         stream: _firestoreService.getTestsForSection(widget.section.id),
@@ -153,12 +157,14 @@ class _SectionTestsTabState extends State<SectionTestsTab> {
                   const Icon(Icons.assignment, size: 80, color: Color(0xFFE0E0E0)),
                   const SizedBox(height: 16),
                   const Text('No tests created for this section yet', style: TextStyle(color: Color(0xFF5E6C84), fontSize: 18)),
-                  const SizedBox(height: 24),
-                  ElevatedButton.icon(
-                    onPressed: () => _showTestSheet(),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Create Test'),
-                  )
+                  if (isAdmin) ...[
+                    const SizedBox(height: 24),
+                    ElevatedButton.icon(
+                      onPressed: () => _showTestSheet(),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Create Test'),
+                    )
+                  ]
                 ],
               ),
             );
@@ -183,34 +189,36 @@ class _SectionTestsTabState extends State<SectionTestsTab> {
                         label: const Text('Marks'),
                         onPressed: () => _openMarksEntry(test),
                       ),
-                      const SizedBox(width: 8),
-                      IconButton(
-                        icon: const Icon(Icons.edit_outlined, color: Color(0xFF1976D2)),
-                        onPressed: () => _showTestSheet(test),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.delete_outline, color: Color(0xFFD32F2F)),
-                        onPressed: () async {
-                          final confirm = await showDialog<bool>(
-                            context: context,
-                            builder: (c) => AlertDialog(
-                              title: const Text('Delete Test?'),
-                              content: Text('Are you sure you want to delete "${test.label}"?'),
-                              actions: [
-                                TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-                                ElevatedButton(
-                                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD32F2F)),
-                                  onPressed: () => Navigator.pop(c, true),
-                                  child: const Text('Delete'),
-                                ),
-                              ],
-                            ),
-                          );
-                          if (confirm == true) {
-                            await _firestoreService.deleteTest(test.id);
-                          }
-                        },
-                      ),
+                      if (isAdmin) ...[
+                        const SizedBox(width: 8),
+                        IconButton(
+                          icon: const Icon(Icons.edit_outlined, color: Color(0xFF1976D2)),
+                          onPressed: () => _showTestSheet(test),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.delete_outline, color: Color(0xFFD32F2F)),
+                          onPressed: () async {
+                            final confirm = await showDialog<bool>(
+                              context: context,
+                              builder: (c) => AlertDialog(
+                                title: const Text('Delete Test?'),
+                                content: Text('Are you sure you want to delete "${test.label}"?'),
+                                actions: [
+                                  TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+                                  ElevatedButton(
+                                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD32F2F)),
+                                    onPressed: () => Navigator.pop(c, true),
+                                    child: const Text('Delete'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (confirm == true) {
+                              await _firestoreService.deleteTest(test.id);
+                            }
+                          },
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -219,11 +227,11 @@ class _SectionTestsTabState extends State<SectionTestsTab> {
           );
         },
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: isAdmin ? FloatingActionButton.extended(
         onPressed: () => _showTestSheet(),
         icon: const Icon(Icons.add),
         label: const Text('New Test'),
-      ),
+      ) : null,
     );
   }
 }

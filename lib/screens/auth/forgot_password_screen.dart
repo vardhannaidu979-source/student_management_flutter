@@ -2,7 +2,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../services/auth_service.dart';
+import '../../providers/auth_provider.dart';
 import '../../utils/validators.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
@@ -34,8 +34,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       _errorMessage = null;
     });
 
-    final authService = Provider.of<AuthService>(context, listen: false);
-    final error = await authService.resetPassword(_emailController.text.trim());
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final error = await authProvider.resetPassword(_emailController.text.trim());
 
     if (mounted) {
       setState(() {
@@ -116,9 +116,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               padding: const EdgeInsets.all(12),
               margin: const EdgeInsets.only(bottom: 16),
               decoration: BoxDecoration(
-                color: const Color(0xFFD32F2F).withOpacity(0.1),
+                color: const Color(0xFFD32F2F).withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: const Color(0xFFD32F2F).withOpacity(0.3)),
+                border: Border.all(color: const Color(0xFFD32F2F).withValues(alpha: 0.3)),
               ),
               child: Row(
                 children: [

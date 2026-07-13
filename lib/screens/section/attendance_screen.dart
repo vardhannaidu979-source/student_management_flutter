@@ -2,16 +2,24 @@
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 import '../../models/section.dart';
 import '../../models/student.dart';
 import '../../models/attendance_record.dart';
 import '../../services/firestore_service.dart';
+import '../../providers/auth_provider.dart';
 
 class AttendanceScreen extends StatefulWidget {
   final Section section;
   final List<Student> students;
+  final DateTime? initialDate;
 
-  const AttendanceScreen({super.key, required this.section, required this.students});
+  const AttendanceScreen({
+    super.key,
+    required this.section,
+    required this.students,
+    this.initialDate,
+  });
 
   @override
   State<AttendanceScreen> createState() => _AttendanceScreenState();
@@ -24,17 +32,26 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   Map<String, AttendanceStatus> _attendanceState = {};
   bool _isLoading = true;
   bool _isSaving = false;
+  bool _isAdmin = false;
   
   List<AttendanceRecord> _existingRecords = [];
 
   String _filter = 'All'; // 'All', 'Present', 'Absent'
+  bool _isSearching = false;
+  String _searchQuery = '';
 
   @override
   void initState() {
     super.initState();
-    final now = DateTime.now();
-    _selectedDate = DateTime(now.year, now.month, now.day);
+    final initial = widget.initialDate ?? DateTime.now();
+    _selectedDate = DateTime(initial.year, initial.month, initial.day);
     _loadAttendance();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _isAdmin = context.read<AuthProvider>().isAdmin;
   }
 
   Future<void> _loadAttendance() async {
@@ -75,7 +92,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       context: context,
       initialDate: _selectedDate,
       firstDate: DateTime(2000),
-      lastDate: DateTime.now(),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
     );
     if (picked != null && picked != _selectedDate) {
       setState(() {
@@ -89,16 +106,24 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     return _existingRecords.any((r) => r.studentId == studentId);
   }
 
-  void _handleAlreadyMarked() {
+  void _handleLocked(bool isMarked) {
     ScaffoldMessenger.of(context).clearSnackBars();
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('You already marked attendance to this candidate today.')),
-    );
+    if (isMarked) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Attendance is already marked and locked for this candidate.')),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Cannot mark attendance retroactively for past dates.')),
+      );
+    }
   }
 
-  void _toggleAttendance(String studentId) {
-    if (_isAlreadyMarked(studentId)) {
-      _handleAlreadyMarked();
+  void _toggleAttendance(String studentId, bool isPastDate) {
+    final isMarked = _isAlreadyMarked(studentId);
+    // Admin can always edit; staff are blocked on marked/past records
+    if (!_isAdmin && (isMarked || isPastDate)) {
+      _handleLocked(isMarked);
       return;
     }
     
@@ -114,7 +139,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   void _markAll(AttendanceStatus status) {
     setState(() {
       for (var studentId in _attendanceState.keys) {
-        if (!_isAlreadyMarked(studentId)) {
+        if (_isAdmin || !_isAlreadyMarked(studentId)) {
           _attendanceState[studentId] = status;
         }
       }
@@ -122,11 +147,12 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   }
 
   Future<void> _saveAttendance() async {
-    // Only save students who are NOT in _existingRecords
-    final unmarkedStudents = widget.students.where((s) => !_isAlreadyMarked(s.id)).toList();
+    final studentsToSave = _isAdmin
+        ? widget.students // Admin saves all
+        : widget.students.where((s) => !_isAlreadyMarked(s.id)).toList(); // Staff only saves unmarked
 
-    if (unmarkedStudents.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No unmarked students to save.')));
+    if (studentsToSave.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No students to save.')));
       return;
     }
 
@@ -137,17 +163,22 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final now = DateTime.now();
     List<AttendanceRecord> recordsToSave = [];
 
-    for (var student in unmarkedStudents) {
+    for (var student in studentsToSave) {
       final status = _attendanceState[student.id]!;
-      
+      // For admin editing an existing record, reuse the existing id
+      String existingId = '';
+      try {
+        existingId = _existingRecords.firstWhere((r) => r.studentId == student.id).id;
+      } catch (_) {}
+
       recordsToSave.add(
         AttendanceRecord(
-          id: '', // Always new since they are unmarked
+          id: existingId,
           sectionId: widget.section.id,
           studentId: student.id,
           date: _selectedDate,
           status: status,
-          locked: true, // Lock immediately upon saving
+          locked: true,
           markedAt: now,
           saveCount: 1,
         )
@@ -171,19 +202,58 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   Widget build(BuildContext context) {
     final dateFormat = DateFormat('EEE, MMM d, yyyy');
     
-    final allMarked = widget.students.isNotEmpty && widget.students.every((s) => _isAlreadyMarked(s.id));
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final isPastDate = _selectedDate.isBefore(today);
+    
+    final allMarked = !_isAdmin && widget.students.isNotEmpty && widget.students.every((s) => _isAlreadyMarked(s.id));
     
     final filteredStudents = widget.students.where((student) {
-      if (_filter == 'All') return true;
-      final status = _attendanceState[student.id] ?? AttendanceStatus.present;
-      if (_filter == 'Present') return status == AttendanceStatus.present;
-      if (_filter == 'Absent') return status == AttendanceStatus.absent;
+      if (_filter != 'All') {
+        final status = _attendanceState[student.id] ?? AttendanceStatus.present;
+        if (_filter == 'Present' && status != AttendanceStatus.present) return false;
+        if (_filter == 'Absent' && status != AttendanceStatus.absent) return false;
+      }
+      if (_searchQuery.isNotEmpty) {
+        final query = _searchQuery.toLowerCase();
+        return student.name.toLowerCase().contains(query) || student.rollNo.toLowerCase().contains(query);
+      }
       return true;
     }).toList();
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Mark Attendance'),
+        title: _isSearching
+            ? TextField(
+                autofocus: true,
+                decoration: const InputDecoration(
+                  hintText: 'Search by name or roll...',
+                  border: InputBorder.none,
+                  hintStyle: TextStyle(color: Colors.black54),
+                ),
+                style: const TextStyle(color: Colors.black),
+                onChanged: (val) {
+                  setState(() {
+                    _searchQuery = val;
+                  });
+                },
+              )
+            : const Text('Mark Attendance'),
+        actions: [
+          IconButton(
+            icon: Icon(_isSearching ? Icons.close : Icons.search, color: _isSearching ? Colors.black : null),
+            onPressed: () {
+              setState(() {
+                if (_isSearching) {
+                  _isSearching = false;
+                  _searchQuery = '';
+                } else {
+                  _isSearching = true;
+                }
+              });
+            },
+          ),
+        ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(48),
           child: Padding(
@@ -195,12 +265,16 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                   onPressed: _selectDate,
                   icon: const Icon(Icons.calendar_today, size: 16),
                   label: Text(dateFormat.format(_selectedDate)),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: const BorderSide(color: Colors.white),
+                  ),
                 ),
                 if (allMarked)
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF388E3C).withOpacity(0.1),
+                      color: const Color(0xFF388E3C).withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(16),
                     ),
                     child: const Row(
@@ -268,7 +342,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                       ),
                     ),
                     const Divider(height: 1),
-                    if (!allMarked && _filter == 'All')
+                    if (!allMarked && _filter == 'All' && (_isAdmin || !isPastDate))
                       Padding(
                         padding: const EdgeInsets.all(16.0),
                         child: Row(
@@ -299,14 +373,18 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
 
                                 return Card(
                                   margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                                  color: isPresent ? Colors.white : const Color(0xFFFFEBEE),
+                                  color: isMarked ? (isPresent ? Colors.white : const Color(0xFFFFEBEE)) : ((!_isAdmin && isPastDate) ? Colors.grey.shade100 : Colors.white),
                                   child: ListTile(
                                     leading: CircleAvatar(
-                                      backgroundColor: isPresent ? const Color(0xFFE8F5E9) : const Color(0xFFFFCDD2),
+                                      backgroundColor: isMarked 
+                                          ? (isPresent ? const Color(0xFFE8F5E9) : const Color(0xFFFFCDD2))
+                                          : ((!_isAdmin && isPastDate) ? Colors.grey.shade300 : const Color(0xFFE8F5E9)),
                                       child: Text(
                                         student.rollNo.isNotEmpty ? student.rollNo.substring(student.rollNo.length - 2) : '?',
                                         style: TextStyle(
-                                          color: isPresent ? const Color(0xFF388E3C) : const Color(0xFFD32F2F),
+                                          color: isMarked
+                                              ? (isPresent ? const Color(0xFF388E3C) : const Color(0xFFD32F2F))
+                                              : ((!_isAdmin && isPastDate) ? Colors.grey.shade600 : const Color(0xFF388E3C)),
                                           fontSize: 12,
                                           fontWeight: FontWeight.bold,
                                         ),
@@ -320,13 +398,17 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                                       ],
                                     ),
                                     subtitle: Text(student.rollNo),
-                                    trailing: Switch(
-                                      value: isPresent,
-                                      onChanged: isMarked ? (val) => _handleAlreadyMarked() : (val) => _toggleAttendance(student.id),
-                                      activeColor: isMarked ? Colors.grey : const Color(0xFF388E3C),
-                                      inactiveThumbColor: isMarked ? Colors.grey : const Color(0xFFD32F2F),
-                                    ),
-                                    onTap: () => _toggleAttendance(student.id),
+                                    trailing: (_isAdmin || isMarked || !isPastDate)
+                                        ? Switch(
+                                            value: isPresent,
+                                            onChanged: _isAdmin
+                                                ? (val) => _toggleAttendance(student.id, isPastDate)
+                                                : (isMarked || isPastDate) ? (val) => _handleLocked(isMarked) : (val) => _toggleAttendance(student.id, isPastDate),
+                                            activeThumbColor: (_isAdmin || (!isMarked && !isPastDate)) ? const Color(0xFF388E3C) : Colors.grey,
+                                            inactiveThumbColor: (_isAdmin || (!isMarked && !isPastDate)) ? const Color(0xFFD32F2F) : Colors.grey,
+                                          )
+                                        : const Text('Not Marked', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
+                                    onTap: () => _toggleAttendance(student.id, isPastDate),
                                   ),
                                 );
                               },
@@ -334,14 +416,14 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                     ),
                   ],
                 ),
-      bottomNavigationBar: _isLoading || widget.students.isEmpty || allMarked
+      bottomNavigationBar: _isLoading || widget.students.isEmpty || allMarked || (!_isAdmin && isPastDate)
           ? null
           : Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: Colors.white,
                 boxShadow: [
-                  BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, -5))
+                  BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 10, offset: const Offset(0, -5))
                 ],
               ),
               child: SafeArea(
@@ -354,7 +436,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                     ),
                     child: _isSaving
                         ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                        : const Text('Save Unmarked'),
+                        : const Text('Save Changes'),
                   ),
                 ),
               ),

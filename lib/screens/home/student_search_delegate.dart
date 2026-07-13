@@ -82,7 +82,7 @@ class StudentSearchDelegate extends SearchDelegate {
             return ListTile(
               isThreeLine: true,
               leading: CircleAvatar(
-                backgroundColor: const Color(0xFF1976D2).withOpacity(0.1),
+                backgroundColor: const Color(0xFF1976D2).withValues(alpha: 0.1),
                 child: Text(
                   s.name.isNotEmpty ? s.name[0].toUpperCase() : '?',
                   style: const TextStyle(color: Color(0xFF1976D2), fontWeight: FontWeight.bold),
@@ -100,7 +100,7 @@ class StudentSearchDelegate extends SearchDelegate {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
-                          color: rank != null && rank <= 3 ? Colors.amber.withOpacity(0.2) : Colors.grey.withOpacity(0.2),
+                          color: rank != null && rank <= 3 ? Colors.amber.withValues(alpha: 0.2) : Colors.grey.withValues(alpha: 0.2),
                           borderRadius: BorderRadius.circular(4),
                           border: rank != null && rank <= 3 ? Border.all(color: Colors.amber, width: 1) : null,
                         ),

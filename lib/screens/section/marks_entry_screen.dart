@@ -7,6 +7,8 @@ import '../../models/student.dart';
 import '../../models/marks_record.dart';
 import '../../models/test_model.dart';
 import '../../services/firestore_service.dart';
+import 'package:provider/provider.dart';
+import '../../providers/auth_provider.dart';
 
 class MarksEntryScreen extends StatefulWidget {
   final Section section;
@@ -24,7 +26,7 @@ class _MarksEntryScreenState extends State<MarksEntryScreen> {
   TestModel? _selectedTest;
   DateTime _assessmentDate = DateTime.now();
 
-  Map<String, TextEditingController> _marksControllers = {};
+  final Map<String, TextEditingController> _marksControllers = {};
   List<MarksRecord> _existingRecords = [];
   bool _isLoading = false;
   bool _isSaving = false;
@@ -136,11 +138,12 @@ class _MarksEntryScreenState extends State<MarksEntryScreen> {
   }
 
   Future<void> _selectDate() async {
+    final isAdmin = context.read<AuthProvider>().isAdmin;
     final DateTime? picked = await showDatePicker(
       context: context,
       initialDate: _assessmentDate,
       firstDate: DateTime(2000),
-      lastDate: DateTime.now(),
+      lastDate: isAdmin ? DateTime.now().add(const Duration(days: 365)) : DateTime.now(),
     );
     if (picked != null && picked != _assessmentDate) {
       setState(() {
@@ -220,6 +223,7 @@ class _MarksEntryScreenState extends State<MarksEntryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isAdmin = context.read<AuthProvider>().isAdmin;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Enter Marks'),
@@ -233,7 +237,7 @@ class _MarksEntryScreenState extends State<MarksEntryScreen> {
             child: Column(
               children: [
                 InkWell(
-                  onTap: _selectTestSheet,
+                  onTap: isAdmin ? _selectTestSheet : null,
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                     decoration: BoxDecoration(
@@ -301,7 +305,7 @@ class _MarksEntryScreenState extends State<MarksEntryScreen> {
                               child: Row(
                                 children: [
                                   CircleAvatar(
-                                    backgroundColor: const Color(0xFF1976D2).withOpacity(0.1),
+                                    backgroundColor: const Color(0xFF1976D2).withValues(alpha: 0.1),
                                     child: Text(
                                       student.rollNo.isNotEmpty ? student.rollNo.substring(student.rollNo.length - 2) : '?',
                                       style: const TextStyle(color: Color(0xFF1976D2), fontSize: 12),
@@ -323,7 +327,7 @@ class _MarksEntryScreenState extends State<MarksEntryScreen> {
                                       controller: _marksControllers[student.id],
                                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
                                       textAlign: TextAlign.center,
-                                      enabled: _selectedTest != null,
+                                      enabled: isAdmin && _selectedTest != null,
                                       decoration: const InputDecoration(
                                         contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 12),
                                         hintText: '0.0',
@@ -339,12 +343,12 @@ class _MarksEntryScreenState extends State<MarksEntryScreen> {
           ),
         ],
       ),
-      bottomNavigationBar: Container(
+      bottomNavigationBar: isAdmin ? Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: Colors.white,
           boxShadow: [
-            BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, -5))
+            BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 10, offset: const Offset(0, -5))
           ],
         ),
         child: SafeArea(
@@ -358,7 +362,7 @@ class _MarksEntryScreenState extends State<MarksEntryScreen> {
                 : const Text('Save Marks'),
           ),
         ),
-      ),
+      ) : null,
     );
   }
 }

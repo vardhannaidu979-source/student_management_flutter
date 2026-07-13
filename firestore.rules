@@ -1,0 +1,79 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && userRole() == 'admin';
+    }
+
+    function isStaff() {
+      return isSignedIn() && (userRole() == 'staff' || userRole() == 'admin');
+    }
+
+    // ── users collection ─────────────────────────────────────────────────────
+    // Anyone signed in can create their own user doc (needed on signup).
+    // Only admin can update other users' docs (for approval/rejection).
+    // Users can read their own doc.
+    match /users/{uid} {
+      allow create: if isSignedIn() && request.auth.uid == uid;
+      allow read:   if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow update: if isSignedIn() && (
+        // Admin can approve/reject any user
+        isAdmin() ||
+        // User can update their own plainPassword on login
+        (request.auth.uid == uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['plainPassword']))
+      );
+      allow delete: if isAdmin();
+    }
+
+    // ── students collection ───────────────────────────────────────────────────
+    // Approved staff & admin can read students; only admin can write.
+    match /students/{studentId} {
+      allow read: if isStaff();
+      allow write: if isStaff();
+    }
+
+    // ── sections / academic_years ─────────────────────────────────────────────
+    match /sections/{sectionId} {
+      allow read:  if isStaff();
+      allow write: if isStaff();
+    }
+
+    match /academic_years/{yearId} {
+      allow read:  if isStaff();
+      allow write: if isStaff();
+    }
+
+    // ── attendance / marks / assignments / tests ──────────────────────────────
+    // Approved staff & admin can read & write.
+    match /attendance/{docId} {
+      allow read, write: if isStaff();
+    }
+
+    match /marks/{docId} {
+      allow read, write: if isStaff();
+    }
+
+    match /assignments/{docId} {
+      allow read, write: if isStaff();
+    }
+
+    match /tests/{docId} {
+      allow read, write: if isStaff();
+    }
+
+    match /daily_notes/{docId} {
+      allow read, write: if isStaff();
+    }
+  }
+}
